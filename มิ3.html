@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบรายงานสภาพอากาศและฝุ่น PM 2.5</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif, 'Prompt';
+        }
+        body {
+            margin: 0;
+            background-color: #f0f2f5;
+            color: #333;
+        }
+        /* Navigation Bar */
+        .navbar {
+            display: flex;
+            background-color: #2c3e50;
+            padding: 10px;
+            justify-content: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .nav-btn {
+            background: none;
+            border: none;
+            color: white;
+            padding: 12px 24px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: 0.3s;
+            border-bottom: 3px solid transparent;
+        }
+        .nav-btn:hover {
+            background-color: #34495e;
+        }
+        .nav-btn.active {
+            border-bottom: 3px solid #3498db;
+            font-weight: bold;
+        }
+
+        /* Container & Page control */
+        .container {
+            max-width: 1000px;
+            margin: 20px auto;
+            padding: 20px;
+        }
+        .page {
+            display: none;
+        }
+        .page.active {
+            display: block;
+        }
+
+        /* Selector */
+        .selector-box {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        select {
+            padding: 8px 16px;
+            font-size: 16px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+        }
+
+        /* Cards & Layout */
+        .section-card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .section-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+        .weather-theme { border-left: 8px solid #3498db; }
+        .pm-theme { border-left: 8px solid #e67e22; }
+
+        /* Tables */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            background: white;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f8f9fa;
+        }
+
+        /* Popup / Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background-color: rgba(0,0,0,0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 30px;
+            border-radius: 8px;
+            max-width: 500px;
+            width: 90%;
+            position: relative;
+            animation: fadeIn 0.3s;
+        }
+        .close-btn {
+            position: absolute;
+            top: 15px; right: 20px;
+            font-size: 24px;
+            cursor: pointer;
+            color: #aaa;
+        }
+        .close-btn:hover { color: #000; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Utilities */
+        .badge {
+            padding: 5px 10px;
+            border-radius: 4px;
+            color: white;
+            font-weight: bold;
+        }
+        .bg-good { background-color: #2ecc71; }
+        .bg-mod { background-color: #f1c40f; color: #333; }
+        .bg-bad { background-color: #e74c3c; }
+    </style>
+</head>
+<body>
+
+    <div class="navbar">
+        <button class="nav-btn active" onclick="switchPage('page1', this)">หน้าหลัก (รวม)</button>
+        <button class="nav-btn" onclick="switchPage('page2', this)">รายละเอียดสภาพอากาศ</button>
+        <button class="nav-btn" onclick="switchPage('page3', this)">รายละเอียด PM 2.5</button>
+    </div>
+
+    <div class="container">
+        
+        <div class="selector-box">
+            <label style="font-weight: bold;">เลือกจังหวัด:</label>
+            <select id="provinceSelect" onchange="updateData()">
+                <option value="bangkok">กรุงเทพมหานคร</option>
+                <option value="chiangmai">เชียงใหม่</option>
+                <option value="phuket">ภูเก็ต</option>
+            </select>
+        </div>
+
+        <div id="page1" class="page active">
+            <div class="section-card weather-theme" onclick="openModal('weatherModal')">
+                <h2>🌤️ สภาพอากาศปัจจุบัน <small style="font-size: 12px; color: #777;">(คลิกเพื่อดูป๊อปอัป)</small></h2>
+                <p>จังหวัด: <span class="current-province">กรุงเทพมหานคร</span></p>
+                <h3 id="p1-temp">อุณหภูมิ: 32°C</h3>
+                <p id="p1-sky">สภาพอากาศ: ท้องฟ้าแจ่มใส</p>
+            </div>
+
+            <div class="section-card pm-theme" onclick="openModal('pmModal')">
+                <h2>😷 ค่าฝุ่น PM 2.5 ปัจจุบัน <small style="font-size: 12px; color: #777;">(คลิกเพื่อดูป๊อปอัป)</small></h2>
+                <p>จังหวัด: <span class="current-province">กรุงเทพมหานคร</span></p>
+                <h3>ปริมาณฝุ่น: <span id="p1-pm">25 µg/m³</span></h3>
+                <p>คุณภาพอากาศ: <span id="p1-status" class="badge bg-good">ดีมาก</span></p>
+            </div>
+        </div>
+
+        <div id="page2" class="page">
+            <div class="section-card weather-theme" style="cursor: default;">
+                <h2>📊 ตารางรายละเอียดสภาพอากาศ</h2>
+                <p>ข้อมูลพยากรณ์อากาศรายวันของจังหวัด: <span class="current-province">กรุงเทพมหานคร</span></p>
+                
+                <table>
+                    <thead>
+                        <tr>
+                            <th>เวลา / วัน</th>
+                            <th>อุณหภูมิ</th>
+                            <th>ความชื้น</th>
+                            <th>ลม</th>
+                        </tr>
+                    </thead>
+                    <tbody id="weather-table-body">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="page3" class="page">
+            <div class="section-card pm-theme" style="cursor: default;">
+                <h2>📊 ตารางรายละเอียดฝุ่น PM 2.5</h2>
+                <p>ข้อมูลประวัติและแนวโน้มฝุ่นของจังหวัด: <span class="current-province">กรุงเทพมหานคร</span></p>
+                
+                <table>
+                    <thead>
+                        <tr>
+                            <th>พื้นที่ / สถานีตรวจวัด</th>
+                            <th>ค่า PM 2.5 (µg/m³)</th>
+                            <th>สถานะการ์ด</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pm-table-body">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <div id="weatherModal" class="modal" onclick="closeModal(event, 'weatherModal')">
+        <div class="modal-content">
+            <span class="close-btn" onclick="document.getElementById('weatherModal').style.display='none'">&times;</span>
+            <h2>🔔 รายละเอียดด่วน: สภาพอากาศ</h2>
+            <hr>
+            <p><strong>จังหวัด:</strong> <span class="current-province">กรุงเทพมหานคร</span></p>
+            <p><strong>อุณหภูมิสูงสุดวันนี้:</strong> <span id="modal-temp-max">35°C</span></p>
+            <p><strong>อุณหภูมิต่ำสุดคืนนี้:</strong> <span id="modal-temp-min">26°C</span></p>
+            <p><strong>โอกาสเกิดฝน:</strong> <span id="modal-rain">20%</span></p>
+        </div>
+    </div>
+
+    <div id="pmModal" class="modal" onclick="closeModal(event, 'pmModal')">
+        <div class="modal-content">
+            <span class="close-btn" onclick="document.getElementById('pmModal').style.display='none'">&times;</span>
+            <h2>🔔 รายละเอียดด่วน: ฝุ่น PM 2.5</h2>
+            <hr>
+            <p><strong>จังหวัด:</strong> <span class="current-province">กรุงเทพมหานคร</span></p>
+            <p><strong>ค่าเฉลี่ย 24 ชม.:</strong> <span id="modal-pm-avg">28 µg/m³</span></p>
+            <p><strong>คำแนะนำสุขภาพ:</strong> <span id="modal-pm-advice">สามารถทำกิจกรรมกลางแจ้งได้ตามปกติ</span></p>
+        </div>
+    </div>
+
+    <script>
+        // จำลองข้อมูลของแต่ละจังหวัด
+        const dataSource = {
+            bangkok: {
+                name: "กรุงเทพมหานคร",
+                temp: "32°C", sky: "ท้องฟ้าแจ่มใส", tempMax: "35°C", tempMin: "26°C", rain: "20%",
+                pm: "25 µg/m³", pmStatus: "ดีมาก", pmClass: "bg-good", pmAvg: "28 µg/m³",
+                pmAdvice: "คุณภาพอากาศดีมาก เหมาะแก่การทำกิจกรรมกลางแจ้ง",
+                weatherTable: [
+                    { time: "วันนี้ (กลางวัน)", temp: "34°C", humid: "60%", wind: "ใต้ 10 กม./ชม." },
+                    { time: "วันนี้ (กลางคืน)", temp: "27°C", humid: "75%", wind: "ใต้ 8 กม./ชม." },
+                    { time: "พรุ่งนี้", temp: "33°C", humid: "65%", wind: "ตะวันตกเฉียงใต้ 12 กม./ชม." }
+                ],
+                pmTable: [
+                    { area: "เขตปทุมวัน", val: "22", status: "ดีมาก", class: "bg-good" },
+                    { area: "เขตจตุจักร", val: "28", status: "ดีมาก", class: "bg-good" },
+                    { area: "เขตบางนา", val: "31", status: "ปานกลาง", class: "bg-mod" }
+                ]
+            },
+            chiangmai: {
+                name: "เชียงใหม่",
+                temp: "28°C", sky: "หมอกหนาลงจัด", tempMax: "31°C", tempMin: "18°C", rain: "10%",
+                pm: "85 µg/m³", pmStatus: "เริ่มมีผลกระทบ", pmClass: "bg-bad", pmAvg: "89 µg/m³",
+                pmAdvice: "ควรสวมหน้ากากอนามัยป้องกัน PM2.5 เมื่อออกกลางแจ้ง",
+                weatherTable: [
+                    { time: "วันนี้ (กลางวัน)", temp: "30°C", humid: "50%", wind: "นิ่ง" },
+                    { time: "วันนี้ (กลางคืน)", temp: "19°C", humid: "85%", wind: "เหนือ 5 กม./ชม." },
+                    { time: "พรุ่งนี้", temp: "29°C", humid: "55%", wind: "ตะวันออกเฉียงเหนือ 6 กม./ชม." }
+                ],
+                pmTable: [
+                    { area: "อ.เมืองเชียงใหม่", val: "85", status: "เริ่มมีผลกระทบ", class: "bg-bad" },
+                    { area: "อ.แม่ริม", val: "90", status: "เริ่มมีผลกระทบ", class: "bg-bad" },
+                    { area: "อ.หางดง", val: "78", status: "เริ่มมีผลกระทบ", class: "bg-bad" }
+                ]
+            },
+            phuket: {
+                name: "ภูเก็ต",
+                temp: "30°C", sky: "ฝนตกเล็กน้อย", tempMax: "32°C", tempMin: "25°C", rain: "60%",
+                pm: "15 µg/m³", pmStatus: "ดีมาก", pmClass: "bg-good", pmAvg: "14 µg/m³",
+                pmAdvice: "อากาศบริสุทธิ์ เปิดหน้าต่างรับลมได้เต็มที่",
+                weatherTable: [
+                    { time: "วันนี้ (กลางวัน)", temp: "31°C", humid: "80%", wind: "ตะวันตกเฉียงใต้ 20 กม./ชม." },
+                    { time: "วันนี้ (กลางคืน)", temp: "26°C", humid: "90%", wind: "ตะวันตกเฉียงใต้ 18 กม./ชม." },
+                    { time: "พรุ่งนี้", temp: "30°C", humid: "85%", wind: "ตะวันตกเฉียงใต้ 22 กม./ชม." }
+                ],
+                pmTable: [
+                    { area: "หาดป่าตอง", val: "12", status: "ดีมาก", class: "bg-good" },
+                    { area: "ตัวเมืองภูเก็ต", val: "18", status: "ดีมาก", class: "bg-good" }
+                ]
+            }
+        };
+
+        // ฟังก์ชันสลับหน้า (Tabs)
+        function switchPage(pageId, btn) {
+            document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+            
+            document.getElementById(pageId).classList.add('active');
+            btn.classList.add('active');
+        }
+
+        // ฟังก์ชันเปิดป๊อปอัป
+        function openModal(modalId) {
+            document.getElementById(modalId).style.display = 'flex';
+        }
+
+        // ฟังก์ชันปิดป๊อปอัปเมื่อคลิกข้างนอกกล่อง
+        function closeModal(event, modalId) {
+            if (event.target === document.getElementById(modalId)) {
+                document.getElementById(modalId).style.display = 'none';
+            }
+        }
+
+        // ฟังก์ชันอัปเดตข้อมูลตามจังหวัดที่เลือก
+        function updateData() {
+            const selectedProv = document.getElementById('provinceSelect').value;
+            const data = dataSource[selectedProv];
+
+            // อัปเดตชื่อจังหวัดในทุกจุดที่มีคลาสนี้
+            document.querySelectorAll('.current-province').forEach(el => el.textContent = data.name);
+
+            // หน้า 1 สภาพอากาศ
+            document.getElementById('p1-temp').textContent = "อุณหภูมิ: " + data.temp;
+            document.getElementById('p1-sky').textContent = "สภาพอากาศ: " + data.sky;
+
+            // หน้า 1 ฝุ่น
+            document.getElementById('p1-pm').textContent = data.pm;
+            const statusBadge = document.getElementById('p1-status');
+            statusBadge.textContent = data.pmStatus;
+            statusBadge.className = "badge " + data.pmClass;
+
+            // อัปเดตข้อมูลในป๊อปอัป
+            document.getElementById('modal-temp-max').textContent = data.tempMax;
+            document.getElementById('modal-temp-min').textContent = data.tempMin;
+            document.getElementById('modal-rain').textContent = data.rain;
+            document.getElementById('modal-pm-avg').textContent = data.pmAvg;
+            document.getElementById('modal-pm-advice').textContent = data.pmAdvice;
+
+            // หน้า 2: อัปเดตตารางสภาพอากาศ
+            const weatherBody = document.getElementById('weather-table-body');
+            weatherBody.innerHTML = '';
+            data.weatherTable.forEach(row => {
+                weatherBody.innerHTML += `<tr>
+                    <td>${row.time}</td>
+                    <td>${row.temp}</td>
+                    <td>${row.humid}</td>
+                    <td>${row.wind}</td>
+                </tr>`;
+            });
+
+            // หน้า 3: อัปเดตตารางฝุ่น PM 2.5
+            const pmBody = document.getElementById('pm-table-body');
+            pmBody.innerHTML = '';
+            data.pmTable.forEach(row => {
+                pmBody.innerHTML += `<tr>
+                    <td>${row.area}</td>
+                    <td>${row.val}</td>
+                    <td><span class="badge ${row.class}">${row.status}</span></td>
+                </tr>`;
+            });
+        }
+
+        // เรียกใช้งานครั้งแรกตอนโหลดหน้าเว็บเพื่อดึงข้อมูลจังหวัดแรก
+        updateData();
+    </script>
+</body>
+</html>
